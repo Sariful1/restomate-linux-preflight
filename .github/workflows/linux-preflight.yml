@@ -1,0 +1,98 @@
+
+name: Linux x86_64 Preflight
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux-preflight:
+    name: Ubuntu 24.04 x86_64 checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+
+    steps:
+      - name: Check operating system and architecture
+        run: |
+          echo "=== OS ==="
+          cat /etc/os-release
+
+          echo "=== ARCHITECTURE ==="
+          uname -m
+          test "$(uname -m)" = "x86_64"
+
+      - name: Check Linux kernel and cgroup v2
+        run: |
+          echo "=== KERNEL ==="
+          uname -r
+
+          echo "=== CGROUP ==="
+          stat -fc %T /sys/fs/cgroup
+
+          test -f /sys/fs/cgroup/cgroup.controllers
+          cat /sys/fs/cgroup/cgroup.controllers
+
+          echo "=== PROCESS CGROUP ==="
+          cat /proc/self/cgroup
+
+      - name: Check development tools
+        run: |
+          node --version
+          npm --version
+          python3 --version
+
+          echo "=== RUST TOOLCHAIN ==="
+          if command -v rustc >/dev/null 2>&1; then
+            rustc --version
+            cargo --version
+          else
+            echo "Rust toolchain not preinstalled"
+          fi
+
+      - name: Check Unix socket and peer credentials
+        run: |
+          python3 - <<'PY'
+          import socket
+          import tempfile
+          import os
+          import struct
+
+          with tempfile.TemporaryDirectory() as d:
+              path = os.path.join(d, "test.sock")
+
+              server = socket.socket(
+                  socket.AF_UNIX,
+                  socket.SOCK_STREAM
+              )
+              server.bind(path)
+              server.listen(1)
+
+              client = socket.socket(
+                  socket.AF_UNIX,
+                  socket.SOCK_STREAM
+              )
+              client.connect(path)
+
+              conn, _ = server.accept()
+
+              credentials = conn.getsockopt(
+                  socket.SOL_SOCKET,
+                  socket.SO_PEERCRED,
+                  struct.calcsize("3i")
+              )
+
+              pid, uid, gid = struct.unpack("3i", credentials)
+
+              assert pid > 0
+
+              print("SO_PEERCRED PASS")
+              print("PID:", pid)
+              print("UID:", uid)
+              print("GID:", gid)
+
+              conn.close()
+              client.close()
+              server.close()
+          PY
