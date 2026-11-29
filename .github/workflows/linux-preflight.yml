@@ -37,6 +37,30 @@ jobs:
           echo "=== PROCESS CGROUP ==="
           cat /proc/self/cgroup
 
+      - name: Check cgroup delegation permissions
+        run: |
+          echo "=== USER ==="
+          id
+
+          echo "=== CGROUP MOUNT ==="
+          findmnt -no FSTYPE,OPTIONS /sys/fs/cgroup
+
+          echo "=== ROOT PERMISSIONS ==="
+          stat -c '%A %U:%G %n' /sys/fs/cgroup
+
+          echo "=== WRITE ACCESS ==="
+          if test -w /sys/fs/cgroup; then
+            echo "CGROUP_ROOT_WRITABLE"
+          else
+            echo "CGROUP_ROOT_NOT_WRITABLE"
+          fi
+
+          echo "=== ENABLED CONTROLLERS ==="
+          cat /sys/fs/cgroup/cgroup.subtree_control
+
+          echo "=== AVAILABLE CONTROLLERS ==="
+          cat /sys/fs/cgroup/cgroup.controllers
+
       - name: Check development tools
         run: |
           node --version
